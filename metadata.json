@@ -1,0 +1,6 @@
+{
+  "name": "KB Photo Layout Maker",
+  "description": "An offline utility to arrange and print photos in predefined sizes like Indian Passport, standard inches, or custom sizes on A4 sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
