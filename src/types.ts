@@ -46,6 +46,7 @@ export interface LayoutConfig {
   customHeightMm: number;
   showGridLines: boolean;
   showDimensionLabels: boolean;
+  verticalAlign?: 'top' | 'center';
 }
 
 export interface PhotoBoxContent {

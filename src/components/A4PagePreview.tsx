@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Camera, Trash, RefreshCw, Upload, AlertCircle, Trash2, ZoomIn, ZoomOut, Maximize2, Compass } from 'lucide-react';
+import { Camera, Trash, RefreshCw, Upload, AlertCircle, Trash2, ZoomIn, ZoomOut, Maximize2, Compass, HelpCircle, X, Sparkles, FileText, MousePointer } from 'lucide-react';
 import { LayoutConfig, PhotoBoxContent, PAPER_SIZES } from '../types';
 
 interface A4PagePreviewProps {
@@ -10,6 +10,12 @@ interface A4PagePreviewProps {
   selectedBoxIndex: number | null;
   setSelectedBoxIndex: (idx: number | null) => void;
   totalBoxesNeeded: number;
+  zoomMode?: 'fit-width' | '25' | '50' | '75' | '100';
+  setZoomMode?: (zoom: 'fit-width' | '25' | '50' | '75' | '100') => void;
+  rulerUnit?: 'mm' | 'in';
+  setRulerUnit?: (unit: 'mm' | 'in') => void;
+  showHowToUseModal?: boolean;
+  setShowHowToUseModal?: (show: boolean) => void;
 }
 
 export default function A4PagePreview({
@@ -20,11 +26,25 @@ export default function A4PagePreview({
   selectedBoxIndex,
   setSelectedBoxIndex,
   totalBoxesNeeded,
+  zoomMode: controlledZoomMode,
+  setZoomMode: controlledSetZoomMode,
+  rulerUnit: controlledRulerUnit,
+  setRulerUnit: controlledSetRulerUnit,
+  showHowToUseModal: controlledShowHowToUseModal,
+  setShowHowToUseModal: controlledSetShowHowToUseModal,
 }: A4PagePreviewProps) {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [zoomMode, setZoomMode] = useState<'fit-page' | 'fit-width' | '25' | '50' | '75' | '100'>('fit-page');
-  const [rulerUnit, setRulerUnit] = useState<'mm' | 'in'>('mm');
+  const [internalZoomMode, setInternalZoomMode] = useState<'fit-width' | '25' | '50' | '75' | '100'>('100');
+  const [internalRulerUnit, setInternalRulerUnit] = useState<'mm' | 'in'>('mm');
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
+  const [internalShowHowToUseModal, setInternalShowHowToUseModal] = useState(false);
+
+  const zoomMode = controlledZoomMode ?? internalZoomMode;
+  const setZoomMode = controlledSetZoomMode ?? setInternalZoomMode;
+  const rulerUnit = controlledRulerUnit ?? internalRulerUnit;
+  const setRulerUnit = controlledSetRulerUnit ?? setInternalRulerUnit;
+  const showHowToUseModal = controlledShowHowToUseModal ?? internalShowHowToUseModal;
+  const setShowHowToUseModal = controlledSetShowHowToUseModal ?? setInternalShowHowToUseModal;
   
   const fileInputRefs = useRef<{ [key: number]: HTMLInputElement | null }>({});
   const containerRef = useRef<HTMLDivElement>(null);
@@ -126,9 +146,11 @@ export default function A4PagePreview({
   const isOverflowingH = gridH > maxAvailH + 0.1;
   const isOverflowing = isOverflowingW || isOverflowingH;
 
-  // Grid centering offsets (mm)
+  // Grid positioning offsets (mm) - default starts top-aligned after 1mm / marginMm
   const gridLeft = isOverflowingW ? marginMm : marginMm + (maxAvailW - gridW) / 2;
-  const gridTop = isOverflowingH ? marginMm : marginMm + (maxAvailH - gridH) / 2;
+  const gridTop = (config.verticalAlign === 'center' && !isOverflowingH) 
+    ? marginMm + (maxAvailH - gridH) / 2 
+    : (marginMm > 0 ? marginMm : 1);
 
   // Percentage dimensions for printing boundary frame guidelines
   const marginPctX = (marginMm / pageW) * 100;
@@ -141,13 +163,7 @@ export default function A4PagePreview({
   const pageAspect = pageW / pageH;
   let canvasWidthPx = 450;
 
-  if (zoomMode === 'fit-page') {
-    if (availWidth / availHeight > pageAspect) {
-      canvasWidthPx = availHeight * pageAspect;
-    } else {
-      canvasWidthPx = availWidth;
-    }
-  } else if (zoomMode === 'fit-width') {
+  if (zoomMode === 'fit-width') {
     canvasWidthPx = availWidth;
   } else {
     // Exact mm physical monitor estimation: 1mm ~ (96/25.4) pixels
@@ -479,100 +495,7 @@ export default function A4PagePreview({
   return (
     <div className="flex-1 flex flex-col items-center justify-stretch overflow-hidden w-full h-full text-[#e0e0e0] bg-[#121212] select-none" id="canvas-wrapper">
       
-      {/* 2A. Floating Layout Spec HUD and Zoom Selection Controls */}
-      <div className="w-full bg-[#181818] border-b border-[#333] px-6 py-2.5 flex flex-wrap items-center justify-between gap-4 z-20 shrink-0" id="canvas-hud-toolbar">
-        
-        {/* Dynamic sheet spec indicators */}
-        <div className="flex flex-col text-left" id="paper-spec-hud">
-          <p className="text-[10px] text-[#888] font-bold uppercase tracking-widest leading-none mb-1">Active Sheet Layout</p>
-          <p className="text-xs font-semibold text-white font-mono flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5 text-[#3584e4]" />
-            {paper.name} — {orientation.toUpperCase()} ({pageW.toFixed(0)} × {pageH.toFixed(0)} mm)
-          </p>
-        </div>
 
-        {/* Selected block indicator detail */}
-        {selectedBoxInfo ? (
-          <div className="hidden lg:flex items-center gap-3 bg-[#242424] border border-[#3c3c3c] px-3 py-1.5 rounded-lg text-xs font-mono" id="hud-selected-coords">
-            <span className="text-[#3584e4] font-bold">● {selectedBoxInfo.name} Selected</span>
-            <span className="text-[#6)6] opacity-30">|</span>
-            <span>Size: <strong>{selectedBoxInfo.wMm.toFixed(1)}x{selectedBoxInfo.hMm.toFixed(1)}</strong> mm</span>
-            <span className="text-[#656565] opacity-30">|</span>
-            <span>Offset: <strong>X: {selectedBoxInfo.xMm.toFixed(1)}, Y: {selectedBoxInfo.yMm.toFixed(1)}</strong> mm</span>
-          </div>
-        ) : (
-          <p className="hidden lg:block text-xs text-[#666] italic font-mono">Click any photo slot to inspect precise vector dimensions</p>
-        )}
-
-        {/* Enhancers HUD controls panel */}
-        <div className="flex items-center gap-4 text-xs font-sans" id="hud-ui-modifiers">
-          
-          {/* Unit selection toggle */}
-          <div className="flex bg-[#242424] border border-[#333] rounded-lg p-0.5" id="metric-system-toggle">
-            <button
-              onClick={() => setRulerUnit('mm')}
-              className={`px-2.5 py-1 rounded text-[10px] font-bold transition-all ${rulerUnit === 'mm' ? 'bg-[#3584e4] text-white' : 'text-[#888] hover:text-white'}`}
-            >
-              Metric (mm)
-            </button>
-            <button
-              onClick={() => setRulerUnit('in')}
-              className={`px-2.5 py-1 rounded text-[10px] font-bold transition-all ${rulerUnit === 'in' ? 'bg-[#3584e4] text-white' : 'text-[#888] hover:text-white'}`}
-            >
-              Imperial (in)
-            </button>
-          </div>
-
-          {/* Zoom Actions Toggle */}
-          <div className="flex items-center gap-2" id="workspace-zoom-group">
-            <button
-              onClick={() => {
-                const levels: typeof zoomMode[] = ['25', '50', '75', '100'];
-                if (zoomMode === 'fit-page' || zoomMode === 'fit-width') {
-                  setZoomMode('50');
-                } else {
-                  const idx = levels.indexOf(zoomMode);
-                  if (idx > 0) setZoomMode(levels[idx - 1]);
-                }
-              }}
-              className="p-1.5 bg-[#242424] hover:bg-[#333] border border-[#333] rounded-lg text-[#888] hover:text-white active:scale-95 transition"
-              title="Zoom out"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            
-            <select
-              value={zoomMode}
-              onChange={(e) => setZoomMode(e.target.value as any)}
-              className="bg-[#242424] border border-[#333] text-white rounded-lg px-2 py-1 select-none text-xs cursor-pointer focus:outline-none focus:border-[#3584e4] font-mono"
-            >
-              <option value="fit-page">Fit Page</option>
-              <option value="fit-width">Fit Width</option>
-              <option value="25">25% Size</option>
-              <option value="50">50% Size</option>
-              <option value="75">75% Size</option>
-              <option value="100">100% Size</option>
-            </select>
-
-            <button
-              onClick={() => {
-                const levels: typeof zoomMode[] = ['25', '50', '75', '100'];
-                if (zoomMode === 'fit-page' || zoomMode === 'fit-width') {
-                  setZoomMode('75');
-                } else {
-                  const idx = levels.indexOf(zoomMode);
-                  if (idx > -1 && idx < levels.length - 1) setZoomMode(levels[idx + 1]);
-                }
-              }}
-              className="p-1.5 bg-[#242424] hover:bg-[#333] border border-[#333] rounded-lg text-[#888] hover:text-white active:scale-95 transition"
-              title="Zoom in"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-      </div>
 
       {/* 2B. Centered, Scrollable workspace drawing desk */}
       <div 
@@ -662,12 +585,85 @@ export default function A4PagePreview({
 
       </div>
 
-      {/* 2C. Instructions bottom guidelines panel */}
-      <div className="w-full bg-[#181818] border-t border-[#333] p-4 text-center shrink-0 z-10" id="canvas-footer-bar">
-        <p className="text-[11px] text-[#888] max-w-3xl mx-auto text-left leading-relaxed">
-          💡 <strong className="text-white">Drag & Drop sequential workflow:</strong> Select multiple portrait or passport photographs on your operating system file manager, drag and drop them over any target cell box. Photos will cascadingly populate empty cells sequentially! Double click empty cell slots to selectively browse individual photograph images.
-        </p>
-      </div>
+      {/* How to Use Modal Overlay */}
+      {showHowToUseModal && (
+        <div 
+          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowHowToUseModal(false)}
+          id="modal-how-to-use"
+        >
+          <div 
+            className="bg-[#1e1e1e] border border-[#333] rounded-2xl max-w-lg w-full p-6 text-left shadow-2xl relative space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#333] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-[#3584e4]/20 border border-[#3584e4]/40 rounded-lg text-[#3584e4]">
+                  <HelpCircle className="w-5 h-5" />
+                </div>
+                <h3 className="font-bold text-white text-base">How to Use KB Photo Layout Maker</h3>
+              </div>
+              <button 
+                onClick={() => setShowHowToUseModal(false)}
+                className="p-1 rounded-lg hover:bg-[#2d2d2d] text-[#888] hover:text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 text-xs text-[#ccc] leading-relaxed">
+              <div className="flex items-start gap-3 bg-[#242424] p-3 rounded-xl border border-[#333]">
+                <MousePointer className="w-5 h-5 text-[#3584e4] shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-white text-xs mb-1">Drag & Drop Sequential Workflow</h4>
+                  <p className="text-[#aaa]">
+                    Select multiple portrait or passport photographs from your computer's file manager, then drag and drop them over any target cell box. Photos will cascadingly populate empty cells sequentially!
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 bg-[#242424] p-3 rounded-xl border border-[#333]">
+                <Upload className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-white text-xs mb-1">Double Click Slot Browsing</h4>
+                  <p className="text-[#aaa]">
+                    Double-click any empty cell slot in the workspace canvas to selectively browse and upload individual photograph images.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 bg-[#242424] p-3 rounded-xl border border-[#333]">
+                <Sparkles className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-white text-xs mb-1">Smart Fill & Fast Layout Helpers</h4>
+                  <p className="text-[#aaa]">
+                    Load a single photo and click "Smart Fill Remaining Boxes" in the left sidebar to duplicate it across all remaining empty slots instantly.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 bg-[#242424] p-3 rounded-xl border border-[#333]">
+                <FileText className="w-5 h-5 text-[#3584e4] shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-white text-xs mb-1">Export & High-Quality Printing</h4>
+                  <p className="text-[#aaa]">
+                    Export your completed sheet layout as vector-quality PDF, 300 DPI PNG/JPG, or send it directly to your system printer.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setShowHowToUseModal(false)}
+                className="bg-[#3584e4] hover:bg-[#4a90e2] text-white text-xs font-bold py-2 px-5 rounded-xl transition cursor-pointer shadow-md"
+              >
+                Got it!
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

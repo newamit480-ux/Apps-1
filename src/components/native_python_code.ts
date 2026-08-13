@@ -101,11 +101,11 @@ class CanvasWidget(QWidget):
         grid_w_px = (cols * box_w_px) + ((cols - 1) * spacing_px)
         grid_h_px = (rows * box_h_px) + ((rows - 1) * spacing_px)
 
-        # Center grid inside margins
+        # Grid positioning (top-aligned start after 1mm / margin)
         outer_avail_w = page_w_px - (2 * marg_px)
         outer_avail_h = page_h_px - (2 * marg_px)
         grid_start_x = start_x + marg_px + (outer_avail_w - grid_w_px) / 2
-        grid_start_y = start_y + marg_px + (outer_avail_h - grid_h_px) / 2
+        grid_start_y = start_y + (marg_px if marg_px > 0 else 1 * scale)
 
         self.cells_rects = []
         

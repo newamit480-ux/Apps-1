@@ -44,6 +44,62 @@ export default function Sidebar({
   totalBoxesNeeded,
   recentLayouts,
 }: SidebarProps) {
+
+  const [hasSavedPreferences, setHasSavedPreferences] = React.useState<boolean>(() => {
+    try {
+      return !!localStorage.getItem('kb_layout_standard_profile');
+    } catch {
+      return false;
+    }
+  });
+
+  const handleSaveUserPreferences = () => {
+    try {
+      localStorage.setItem('kb_layout_standard_profile', JSON.stringify(config));
+      setHasSavedPreferences(true);
+      alert('💾 Saved current layout options under your Favorite profile in this browser!');
+    } catch (err) {
+      console.error('Failed to save preferences to localStorage:', err);
+    }
+  };
+
+  const handleLoadUserPreferences = () => {
+    try {
+      const stored = localStorage.getItem('kb_layout_standard_profile');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        onConfigChange(parsed);
+        alert('📥 Restored your Favorite layout options successfully!');
+      } else {
+        alert('⚠️ No saved Favorite profile found.');
+      }
+    } catch (err) {
+      console.error('Failed to load preferences from localStorage:', err);
+    }
+  };
+
+  const DEFAULT_CONFIG_VALUES: LayoutConfig = {
+    pageSizeId: 'A4',
+    customPageWidthMm: 210,
+    customPageHeightMm: 297,
+    orientation: 'portrait',
+    rows: 4,
+    columns: 2,
+    marginMm: 0,
+    spacingMm: 0.5,
+    presetId: 'autofit',
+    customWidthMm: 35,
+    customHeightMm: 45,
+    showGridLines: true,
+    showDimensionLabels: true,
+  };
+
+  const handleResetToSystemDefaults = () => {
+    if (window.confirm('Reset all layout options to original system defaults (A4 Portrait, 4 Columns, 2 Rows)?')) {
+      onConfigChange(DEFAULT_CONFIG_VALUES);
+      alert('🔄 Reverted layout settings back to system defaults.');
+    }
+  };
   
   const handlePresetSelect = (presetId: string) => {
     const selected = SIZE_PRESETS.find(p => p.id === presetId);
@@ -76,28 +132,13 @@ export default function Sidebar({
       </div>
 
       {/* Tabs */}
-      <div className="grid grid-cols-2 bg-[#121212] text-xs border-b border-[#333]" id="tabs-container">
+      <div className="bg-[#121212] text-xs border-b border-[#333]" id="tabs-container">
         <button
           id="tab-workspace"
           onClick={() => setActiveTab('workspace')}
-          className={`py-3 text-center border-b-2 font-medium transition-all cursor-pointer ${
-            activeTab === 'workspace' 
-              ? 'border-[#3584e4] text-white bg-[#181818]/60' 
-              : 'border-transparent text-[#888] hover:text-white'
-          }`}
+          className="w-full py-2.5 px-4 text-left border-b-2 border-[#3584e4] text-white font-medium bg-[#181818]/60 flex items-center gap-2 cursor-pointer"
         >
-          🎛️ Workspace Tool
-        </button>
-        <button
-          id="tab-native-code"
-          onClick={() => setActiveTab('native-code')}
-          className={`py-3 text-center border-b-2 font-medium transition-all cursor-pointer ${
-            activeTab === 'native-code' 
-              ? 'border-[#3584e4] text-white bg-[#181818]/60' 
-              : 'border-transparent text-[#888] hover:text-white'
-          }`}
-        >
-          🐧 Linux PyQt6 App
+          <span>🎛️ Workspace Layout Tool</span>
         </button>
       </div>
 
@@ -113,12 +154,12 @@ export default function Sidebar({
 
             {/* Paper Size selector */}
             <div className="space-y-1 text-left" id="field-page-size">
-              <label className="text-[10px] text-[#888] block uppercase tracking-wider">Paper Size</label>
+              <label className="text-[10px] text-[#aaa] font-medium block uppercase tracking-wider">Paper Size</label>
               <select
                 id="select-page-size"
                 value={config.pageSizeId}
                 onChange={(e) => onConfigChange({ pageSizeId: e.target.value })}
-                className="w-full bg-[#1a1a1a] border border-[#333] hover:border-[#444] rounded-md py-1.5 px-3 text-xs text-white focus:outline-none focus:border-[#3584e4] cursor-pointer font-sans"
+                className="w-full bg-[#1f1f1f] border border-[#383838] hover:border-[#555] rounded py-1 px-2.5 text-xs text-white focus:outline-none focus:border-[#3584e4] cursor-pointer font-sans transition-all"
               >
                 {PAPER_SIZES.map((paper) => (
                   <option key={paper.id} value={paper.id}>
@@ -129,9 +170,9 @@ export default function Sidebar({
             </div>
 
             {config.pageSizeId === 'Custom' && (
-              <div className="grid grid-cols-2 gap-3 bg-[#1a1a1a] p-2.5 rounded border border-[#333]" id="custom-page-size-inputs">
+              <div className="grid grid-cols-2 gap-2 bg-[#1a1a1a] p-2 rounded border border-[#333]" id="custom-page-size-inputs">
                 <div className="space-y-1 text-left" id="field-custom-page-w">
-                  <label className="text-[10px] text-[#888] font-medium uppercase tracking-wide">Width (mm)</label>
+                  <label className="text-[10px] text-[#aaa] font-medium uppercase tracking-wide">Width (mm)</label>
                   <input
                     id="input-custom-page-w"
                     type="number"
@@ -139,11 +180,11 @@ export default function Sidebar({
                     max="500"
                     value={config.customPageWidthMm}
                     onChange={(e) => onConfigChange({ customPageWidthMm: Math.max(50, parseFloat(e.target.value) || 210) })}
-                    className="w-full bg-[#242424] border border-[#333] rounded p-1 text-xs text-white font-mono text-center"
+                    className="w-full bg-[#242424] border border-[#383838] focus:border-[#3584e4] rounded p-1 text-xs text-white font-mono text-center focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1 text-left" id="field-custom-page-h">
-                  <label className="text-[10px] text-[#888] font-medium uppercase tracking-wide">Height (mm)</label>
+                  <label className="text-[10px] text-[#aaa] font-medium uppercase tracking-wide">Height (mm)</label>
                   <input
                     id="input-custom-page-h"
                     type="number"
@@ -151,7 +192,7 @@ export default function Sidebar({
                     max="500"
                     value={config.customPageHeightMm}
                     onChange={(e) => onConfigChange({ customPageHeightMm: Math.max(50, parseFloat(e.target.value) || 297) })}
-                    className="w-full bg-[#242424] border border-[#333] rounded p-1 text-xs text-white font-mono text-center"
+                    className="w-full bg-[#242424] border border-[#383838] focus:border-[#3584e4] rounded p-1 text-xs text-white font-mono text-center focus:outline-none"
                   />
                 </div>
               </div>
@@ -159,40 +200,73 @@ export default function Sidebar({
 
             {/* Page Orientation */}
             <div className="space-y-1" id="field-orientation">
-              <label className="text-[10px] text-[#888] block text-left uppercase tracking-wider">Page Orientation</label>
+              <label className="text-[10px] text-[#aaa] font-medium block text-left uppercase tracking-wider">Page Orientation</label>
               <div className="grid grid-cols-2 gap-1.5" id="orientation-toggle-group">
                 <button
                   id="btn-portrait"
                   type="button"
                   onClick={() => onConfigChange({ orientation: 'portrait' })}
-                  className={`py-2 px-1 text-[11px] rounded transition-all cursor-pointer ${
+                  className={`py-1.5 px-2 text-[11px] rounded transition-all cursor-pointer font-medium flex items-center justify-center gap-1 ${
                     config.orientation === 'portrait'
-                      ? 'bg-[#3584e4] border border-[#3584e4] text-white font-medium'
-                      : 'bg-[#2d2d2d] border border-[#444] text-[#888] hover:border-[#666]'
+                      ? 'bg-[#3584e4] border border-[#3584e4] text-white shadow-sm'
+                      : 'bg-[#222] border border-[#383838] text-[#aaa] hover:border-[#555] hover:text-white'
                   }`}
                 >
-                  📄 Portrait
+                  <span>📄 Portrait</span>
                 </button>
                 <button
                   id="btn-landscape"
                   type="button"
                   onClick={() => onConfigChange({ orientation: 'landscape' })}
-                  className={`py-2 px-1 text-[11px] rounded transition-all cursor-pointer ${
+                  className={`py-1.5 px-2 text-[11px] rounded transition-all cursor-pointer font-medium flex items-center justify-center gap-1 ${
                     config.orientation === 'landscape'
-                      ? 'bg-[#3584e4] border border-[#3584e4] text-white font-medium'
-                      : 'bg-[#2d2d2d] border border-[#444] text-[#888] hover:border-[#666]'
+                      ? 'bg-[#3584e4] border border-[#3584e4] text-white shadow-sm'
+                      : 'bg-[#222] border border-[#383838] text-[#aaa] hover:border-[#555] hover:text-white'
                   }`}
                 >
-                  📑 Landscape
+                  <span>📑 Landscape</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Vertical Flow / Alignment Toggle */}
+            <div className="space-y-1" id="field-vertical-align">
+              <label className="text-[10px] text-[#aaa] font-medium block text-left uppercase tracking-wider">Vertical Flow / Start</label>
+              <div className="grid grid-cols-2 gap-1.5" id="valign-toggle-group">
+                <button
+                  id="btn-align-top"
+                  type="button"
+                  onClick={() => onConfigChange({ verticalAlign: 'top' })}
+                  className={`py-1.5 px-2 text-[11px] rounded transition-all cursor-pointer font-medium flex items-center justify-center gap-1 ${
+                    (config.verticalAlign || 'top') === 'top'
+                      ? 'bg-[#3584e4] border border-[#3584e4] text-white shadow-sm'
+                      : 'bg-[#222] border border-[#383838] text-[#aaa] hover:border-[#555] hover:text-white'
+                  }`}
+                  title="Start layout from top of sheet (1mm)"
+                >
+                  <span>⬇️ Top (1mm)</span>
+                </button>
+                <button
+                  id="btn-align-center"
+                  type="button"
+                  onClick={() => onConfigChange({ verticalAlign: 'center' })}
+                  className={`py-1.5 px-2 text-[11px] rounded transition-all cursor-pointer font-medium flex items-center justify-center gap-1 ${
+                    config.verticalAlign === 'center'
+                      ? 'bg-[#3584e4] border border-[#3584e4] text-white shadow-sm'
+                      : 'bg-[#222] border border-[#383838] text-[#aaa] hover:border-[#555] hover:text-white'
+                  }`}
+                  title="Center layout vertically on sheet"
+                >
+                  <span>↕️ Center</span>
                 </button>
               </div>
             </div>
 
             {/* Page Margin slider */}
             <div className="space-y-1" id="field-margins">
-              <div className="flex justify-between text-[10px] text-[#888]" id="margins-lbl">
-                <span>MARGINS (MM)</span>
-                <span className="font-mono text-white">{config.marginMm} mm</span>
+              <div className="flex justify-between text-[10px] font-medium tracking-wider text-[#aaa]" id="margins-lbl">
+                <span>MARGINS</span>
+                <span className="font-mono text-[#3584e4] font-semibold">{config.marginMm} mm</span>
               </div>
               <input
                 id="range-margins"
@@ -202,15 +276,15 @@ export default function Sidebar({
                 step="1"
                 value={config.marginMm}
                 onChange={(e) => onConfigChange({ marginMm: parseInt(e.target.value) })}
-                className="w-full h-1 bg-[#1a1a1a] rounded appearance-none cursor-pointer accent-[#3584e4]"
+                className="w-full h-1 bg-[#282828] rounded appearance-none cursor-pointer accent-[#3584e4]"
               />
             </div>
 
             {/* Grid spacing slider */}
             <div className="space-y-1" id="field-spacing">
-              <div className="flex justify-between text-[10px] text-[#888]" id="spacing-lbl">
+              <div className="flex justify-between text-[10px] font-medium tracking-wider text-[#aaa]" id="spacing-lbl">
                 <span>BOX SPACING / GAPS</span>
-                <span className="font-mono text-white">{config.spacingMm} mm</span>
+                <span className="font-mono text-[#3584e4] font-semibold">{config.spacingMm} mm</span>
               </div>
               <input
                 id="range-spacing"
@@ -367,6 +441,55 @@ export default function Sidebar({
             </div>
           </div>
 
+          {/* Section: Saved Preferences (Browser Storage) */}
+          <div className="bg-[#242424] p-4 rounded-xl border border-[#333] flex flex-col gap-3 shadow-sm text-left animate-fade-in" id="sec-browser-settings">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#888] uppercase tracking-widest pb-1 border-b border-[#333]" id="hdr-browser-settings">
+              <span className="text-xs">💾</span>
+              <span>3b. Saved Layout Preferences</span>
+            </div>
+
+            <p className="text-[11px] text-[#888] leading-relaxed" id="browser-desc">
+              Your last choice is updated dynamically. Choose options below to pin a profile as standard startup default!
+            </p>
+
+            <div className="space-y-1.5" id="browser-actions-group">
+              <button
+                id="btn-save-pref"
+                type="button"
+                onClick={handleSaveUserPreferences}
+                className="w-full bg-[#3584e4]/15 hover:bg-[#3584e4]/25 border border-[#3584e4]/40 text-white text-xs py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer font-semibold"
+              >
+                🔒 Pin Selected Choices as Favorite Profile
+              </button>
+
+              <div className="grid grid-cols-2 gap-2" id="pref-grid-btns">
+                <button
+                  id="btn-load-pref"
+                  type="button"
+                  onClick={handleLoadUserPreferences}
+                  className="w-full bg-[#1e1e1e] hover:bg-[#2d2d2d] border border-[#333] text-[#e0e0e0] text-[11px] py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                  disabled={!hasSavedPreferences}
+                >
+                  📥 Load Favorite
+                </button>
+                <button
+                  id="btn-reset-pref"
+                  type="button"
+                  onClick={handleResetToSystemDefaults}
+                  className="w-full bg-[#1e1e1e] hover:bg-[#2d2d2d] border border-[#333] text-red-400 text-[11px] py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  🔄 Reset Defaults
+                </button>
+              </div>
+            </div>
+
+            {hasSavedPreferences && (
+              <div className="text-[10px] text-emerald-400 bg-emerald-500/5 p-1.5 rounded border border-emerald-500/10 text-center font-mono" id="pref-indicator">
+                ✓ Personalized Favorite profile pinned
+              </div>
+            )}
+          </div>
+
           {/* Section: Recently Used Layouts */}
           {recentLayouts && recentLayouts.length > 0 && (
             <div className="bg-[#242424] p-4 rounded-xl border border-[#333] flex flex-col gap-2.5 shadow-sm text-left animate-fade-in" id="sec-recent-layouts">
@@ -470,51 +593,53 @@ export default function Sidebar({
       )}
 
       {/* Persistent Export Panel at the Bottom */}
-      <div className="p-4 border-t border-[#333] bg-[#1e1e1e] space-y-2 mt-auto shrink-0 z-10 animate-fade-in" id="bottom-export-panel">
-        <label className="text-[10px] font-bold text-[#888] uppercase tracking-widest text-left block">
+      <div className="p-2.5 border-t border-[#333] bg-[#1a1a1a] space-y-1.5 mt-auto shrink-0 z-10 animate-fade-in text-left" id="bottom-export-panel">
+        <label className="text-[9px] font-bold text-[#888] uppercase tracking-wider block">
           5. Save & Print Outputs
         </label>
 
-        <button
-          id="btn-export-pdf"
-          type="button"
-          onClick={onExportPdf}
-          className="w-full bg-[#3584e4] hover:bg-[#4a90e2] text-white text-xs font-semibold py-2 px-3 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
-        >
-          <FileText className="w-3.5 h-3.5 animate-pulse" />
-          📑 Save as PDF (Vector Quality)
-        </button>
+        <div className="grid grid-cols-2 gap-1.5" id="primary-export-grid">
+          <button
+            id="btn-export-pdf"
+            type="button"
+            onClick={onExportPdf}
+            className="bg-[#3584e4] hover:bg-[#4a90e2] text-white text-[11px] font-semibold py-1.5 px-2 rounded transition flex items-center justify-center gap-1 cursor-pointer shadow-sm"
+          >
+            <FileText className="w-3 h-3 shrink-0" />
+            <span>Save PDF</span>
+          </button>
 
-        <div className="grid grid-cols-2 gap-2" id="format-grid">
+          <button
+            id="btn-print-direct"
+            type="button"
+            onClick={onPrint}
+            className="bg-[#2a2a2a] hover:bg-[#383838] border border-[#444] text-white text-[11px] font-semibold py-1.5 px-2 rounded transition flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <Printer className="w-3 h-3 text-[#aaa] shrink-0" />
+            <span>Print</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5" id="format-grid">
           <button
             id="btn-export-png"
             type="button"
             onClick={() => onExportImage('png')}
-            className="bg-[#2d2d2d] hover:bg-[#3d3d3d] border border-[#444] text-white text-xs py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
+            className="bg-[#242424] hover:bg-[#333] border border-[#383838] text-[#ccc] hover:text-white text-[10px] py-1 px-1.5 rounded transition flex items-center justify-center gap-1 cursor-pointer"
           >
-            <Image className="w-3 h-3 text-[#888]" />
-            Save PNG
+            <Image className="w-3 h-3 text-[#777]" />
+            <span>Save PNG</span>
           </button>
           <button
             id="btn-export-jpg"
             type="button"
             onClick={() => onExportImage('jpeg')}
-            className="bg-[#2d2d2d] hover:bg-[#3d3d3d] border border-[#444] text-white text-xs py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
+            className="bg-[#242424] hover:bg-[#333] border border-[#383838] text-[#ccc] hover:text-white text-[10px] py-1 px-1.5 rounded transition flex items-center justify-center gap-1 cursor-pointer"
           >
-            <Image className="w-3 h-3 text-[#888]" />
-            Save JPG
+            <Image className="w-3 h-3 text-[#777]" />
+            <span>Save JPG</span>
           </button>
         </div>
-
-        <button
-          id="btn-print-direct"
-          type="button"
-          onClick={onPrint}
-          className="w-full bg-[#2d2d2d] hover:bg-[#3d3d3d] border border-[#444] text-white text-xs font-bold py-2.5 px-3 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <Printer className="w-4 h-4 text-[#888]" />
-          🖨 Print Blueprint
-        </button>
       </div>
     </div>
   );

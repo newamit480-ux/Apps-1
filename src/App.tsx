@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   FileText, 
   Printer, 
@@ -9,41 +9,73 @@ import {
   Info,
   Check,
   AlertTriangle,
-  FileCode
+  FileCode,
+  Maximize2,
+  Minimize2,
+  Share2,
+  Download,
+  Keyboard,
+  X,
+  Package
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 
 import Sidebar from './components/Sidebar';
 import A4PagePreview from './components/A4PagePreview';
 import PythonAppExporter from './components/PythonAppExporter';
+import OfficeRibbon from './components/OfficeRibbon';
 import { LayoutConfig, PhotoBoxContent, PAPER_SIZES, SIZE_PRESETS } from './types';
 import { saveProjectToDb, loadProjectFromDb } from './lib/projectDb';
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState<'workspace' | 'native-code'>('workspace');
-  const [selectedBoxIndex, setSelectedBoxIndex] = useState<number | null>(null);
-  
-  // App default configuration with expanded page size and dimensions fields
-  const [config, setConfig] = useState<LayoutConfig>({
+export const DEFAULT_CONFIG: LayoutConfig = {
     pageSizeId: 'A4',
     customPageWidthMm: 210,
     customPageHeightMm: 297,
     orientation: 'portrait',
     rows: 4,
     columns: 2,
-    marginMm: 10,
-    spacingMm: 4,
+    marginMm: 1,
+    spacingMm: 0.5,
     presetId: 'autofit',
     customWidthMm: 35,
     customHeightMm: 45,
     showGridLines: true,
     showDimensionLabels: true,
-  });
+    verticalAlign: 'top',
+  };
+
+  const getInitialConfig = (): LayoutConfig => {
+    try {
+      const stored = localStorage.getItem('kb_photo_last_used_options');
+      if (stored) {
+        return JSON.parse(stored);
+      }
+    } catch (e) {
+      console.error('Error parsing stored last used options:', e);
+    }
+    return DEFAULT_CONFIG;
+  };
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<'workspace' | 'native-code'>('workspace');
+  const [selectedBoxIndex, setSelectedBoxIndex] = useState<number | null>(null);
+  
+  // App default configuration synchronously synchronized with last used options from localStorage
+  const [config, setConfig] = useState<LayoutConfig>(getInitialConfig);
 
   // Photos state (cell index -> content mapper)
   const [photos, setPhotos] = useState<{ [key: number]: PhotoBoxContent }>({});
   const [showStatusToast, setShowStatusToast] = useState<string | null>(null);
   const [recentLayouts, setRecentLayouts] = useState<LayoutConfig[]>([]);
+
+  // Web App Integration States
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isInstallable, setIsInstallable] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showHowToUseModal, setShowHowToUseModal] = useState(false);
+  const [zoomMode, setZoomMode] = useState<'fit-width' | '25' | '50' | '75' | '100'>('100');
+  const [rulerUnit, setRulerUnit] = useState<'mm' | 'in'>('mm');
 
   const totalBoxesNeeded = config.rows * config.columns;
 
@@ -52,6 +84,127 @@ export default function App() {
     const timer = setTimeout(() => setShowStatusToast(null), 3500);
     return () => clearTimeout(timer);
   };
+
+  // PWA Install Event Listener
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setIsInstallable(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      triggerToast('🎉 Thank you for installing KB Photo Maker Web App!');
+      setIsInstallable(false);
+      setDeferredPrompt(null);
+    }
+  };
+
+  // Fullscreen toggle
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const handleFSChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFSChange);
+    return () => document.removeEventListener('fullscreenchange', handleFSChange);
+  }, []);
+
+  // Web Share API
+  const handleWebShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'KB Photo Layout Maker',
+          text: 'Check out KB Photo Layout Maker — Passport & Photo Studio to create and print photo layouts on A4 sheets offline!',
+          url: window.location.href,
+        });
+      } catch (e) {
+        // user cancelled share
+      }
+    } else {
+      navigator.clipboard.writeText(window.location.href);
+      triggerToast('🔗 Web App link copied to clipboard!');
+    }
+  };
+
+  // Web Clipboard Image Paste Listener
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      if (activeTab !== 'workspace') return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          const blob = items[i].getAsFile();
+          if (!blob) continue;
+
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const dataUrl = event.target?.result as string;
+            const img = new Image();
+            img.onload = () => {
+              // Find target index: selectedBoxIndex if valid, else first empty box, else 0
+              let targetIndex = selectedBoxIndex;
+              if (targetIndex === null || targetIndex >= totalBoxesNeeded) {
+                targetIndex = 0;
+                for (let k = 0; k < totalBoxesNeeded; k++) {
+                  if (!photos[k]?.imageUrl) {
+                    targetIndex = k;
+                    break;
+                  }
+                }
+              }
+
+              setPhotos(prev => ({
+                ...prev,
+                [targetIndex]: {
+                  id: `photo-${targetIndex}`,
+                  imageUrl: dataUrl,
+                  cropX: 50,
+                  cropY: 50,
+                  zoom: 1,
+                  rotation: 0,
+                  aspectRatio: img.naturalWidth / img.naturalHeight,
+                }
+              }));
+              triggerToast(`📋 Pasted image from clipboard into Slot ${targetIndex + 1}!`);
+            };
+            img.src = dataUrl;
+          };
+          reader.readAsDataURL(blob);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [activeTab, selectedBoxIndex, totalBoxesNeeded, photos]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('kb_photo_last_used_options', JSON.stringify(config));
+    } catch (e) {
+      console.error('Could not save last used options to localStorage:', e);
+    }
+  }, [config]);
 
   // 1. Recover last project session and user configs on application mount
   useEffect(() => {
@@ -272,7 +425,9 @@ export default function App() {
     const isOverflowingH = gridH > maxAvailH + 0.1;
 
     const gridLeft = isOverflowingW ? marginMm : marginMm + (maxAvailW - gridW) / 2;
-    const gridTop = isOverflowingH ? marginMm : marginMm + (maxAvailH - gridH) / 2;
+    const gridTop = (config.verticalAlign === 'center' && !isOverflowingH) 
+      ? marginMm + (maxAvailH - gridH) / 2 
+      : (marginMm > 0 ? marginMm : 1);
 
     let cellIndex = 0;
 
@@ -445,7 +600,9 @@ export default function App() {
       const isOverflowingH = gridH > maxAvailH + 0.1;
 
       const gridLeft = isOverflowingW ? marginMm : marginMm + (maxAvailW - gridW) / 2;
-      const gridTop = isOverflowingH ? marginMm : marginMm + (maxAvailH - gridH) / 2;
+      const gridTop = (config.verticalAlign === 'center' && !isOverflowingH) 
+        ? marginMm + (maxAvailH - gridH) / 2 
+        : (marginMm > 0 ? marginMm : 1);
 
       // Draw margins safety frame boundary guidelines
       if (showGridLines && marginMm > 0) {
@@ -524,6 +681,37 @@ export default function App() {
     }, 250);
   };
 
+  // Global Keyboard Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        handlePrint();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleExportPdf();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedBoxIndex !== null && photos[selectedBoxIndex]) {
+          e.preventDefault();
+          handleRemovePhoto(selectedBoxIndex);
+        }
+      } else if (e.key === 'Escape') {
+        setSelectedBoxIndex(null);
+        setShowShortcutsModal(false);
+      } else if (e.key === '?') {
+        setShowShortcutsModal(prev => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedBoxIndex, photos, handlePrint, handleExportPdf]);
+
   const hasLoadedPhotos = Object.keys(photos).length > 0;
 
   // Compute active sheet parameters for dynamic @media print style rendering in background
@@ -547,7 +735,7 @@ export default function App() {
   const landscapeRuleValue = config.orientation === 'landscape' ? 'landscape' : 'portrait';
 
   return (
-    <div className="flex h-screen bg-[#121212] font-sans overflow-hidden text-[#e0e0e0]" id="main-frame-root">
+    <div className="flex flex-col h-screen bg-[#121212] font-sans overflow-hidden text-[#e0e0e0]" id="main-frame-root">
       
       {/* 1. Dynamic @media print overrides style element */}
       <style>
@@ -648,8 +836,8 @@ export default function App() {
         `}
       </style>
 
-      {/* 2. Left Side Control Panel */}
-      <Sidebar 
+      {/* Microsoft Office Ribbon Bar */}
+      <OfficeRibbon 
         config={config}
         onConfigChange={handleConfigChange}
         onSmartFill={handleSmartFill}
@@ -659,75 +847,49 @@ export default function App() {
         onPrint={handlePrint}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        showHowToUseModal={showHowToUseModal}
+        setShowHowToUseModal={setShowHowToUseModal}
+        showShortcutsModal={showShortcutsModal}
+        setShowShortcutsModal={setShowShortcutsModal}
+        isFullscreen={isFullscreen}
+        toggleFullscreen={toggleFullscreen}
+        handleWebShare={handleWebShare}
+        isInstallable={isInstallable}
+        handleInstallPwa={handleInstallPwa}
         hasLoadedPhotos={hasLoadedPhotos}
         totalBoxesNeeded={totalBoxesNeeded}
-        recentLayouts={recentLayouts}
+        zoomMode={zoomMode}
+        setZoomMode={setZoomMode}
+        rulerUnit={rulerUnit}
+        setRulerUnit={setRulerUnit}
       />
 
-      {/* 3. Main Center Preview Section */}
-      <div className="flex-1 flex flex-col items-center justify-between relative bg-[#121212] border-l border-[#333]" id="center-panel-wrapper">
-        
-        {/* Navigation Headbar banner */}
-        <header className="w-full h-14 bg-[#1e1e1e] py-2.5 px-6 border-b border-[#333] flex items-center justify-between z-10 shrink-0" id="navbar">
-          <div className="flex items-center gap-3" id="navbar-brand">
-            <span className="text-[10px] bg-[#121212] flex items-center gap-1 text-[#888] font-bold px-2.5 py-1 rounded border border-[#333] uppercase font-mono tracking-widest" id="badge-offline">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Fully Offline
-            </span>
-            <span className="hidden sm:inline-block text-[11px] text-[#888] font-mono" id="notice-desc">
-              Local Processing Engine • Encrypted Sandbox
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2" id="nav-btn-tab">
-            <button
-              id="workspace-layout-toggle"
-              type="button"
-              onClick={() => {
-                setActiveTab('workspace');
-                setSelectedBoxIndex(null);
-              }}
-              className={`text-xs py-1.5 px-3 rounded-lg font-medium transition flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'workspace' 
-                  ? 'bg-[#3584e4] text-white shadow' 
-                  : 'bg-[#2d2d2d] text-[#888] border border-[#444] hover:text-white'
-              }`}
-            >
-              <Computer className="w-3.5 h-3.5" />
-              Live Workspace
-            </button>
-            <button
-              id="python-source-toggle"
-              type="button"
-              onClick={() => setActiveTab('native-code')}
-              className={`text-xs py-1.5 px-3 rounded-lg font-medium transition flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'native-code' 
-                  ? 'bg-[#3584e4] text-white shadow' 
-                  : 'bg-[#2d2d2d] text-[#888] border border-[#444] hover:text-white'
-              }`}
-            >
-              <FileCode className="w-3.5 h-3.5" />
-              PyQt6 Python Script
-            </button>
-          </div>
-        </header>
-
-        {/* Dynamic Inner Panel View depending on Active View Mode */}
-        <main className="flex-1 w-full bg-[#121212]/35 overflow-hidden flex flex-col items-center justify-stretch" id="workspace-viewport">
-          {activeTab === 'workspace' ? (
-            <A4PagePreview
-              config={config}
-              photos={photos}
-              onUpdatePhoto={handleUpdatePhoto}
-              onRemovePhoto={handleRemovePhoto}
-              selectedBoxIndex={selectedBoxIndex}
-              setSelectedBoxIndex={setSelectedBoxIndex}
-              totalBoxesNeeded={totalBoxesNeeded}
-            />
-          ) : (
-            <PythonAppExporter />
-          )}
-        </main>
+      <div className="flex-1 flex overflow-hidden w-full">
+        {/* Main Center Preview Section - Full Width Canvas under Top Office Ribbon */}
+        <div className="flex-1 flex flex-col items-center justify-between relative bg-[#121212]" id="center-panel-wrapper">
+          
+          {/* Dynamic Inner Panel View depending on Active View Mode */}
+          <main className="flex-1 w-full bg-[#121212]/35 overflow-hidden flex flex-col items-center justify-stretch" id="workspace-viewport">
+            {activeTab === 'workspace' ? (
+              <A4PagePreview
+                config={config}
+                photos={photos}
+                onUpdatePhoto={handleUpdatePhoto}
+                onRemovePhoto={handleRemovePhoto}
+                selectedBoxIndex={selectedBoxIndex}
+                setSelectedBoxIndex={setSelectedBoxIndex}
+                totalBoxesNeeded={totalBoxesNeeded}
+                zoomMode={zoomMode}
+                setZoomMode={setZoomMode}
+                rulerUnit={rulerUnit}
+                setRulerUnit={setRulerUnit}
+                showHowToUseModal={showHowToUseModal}
+                setShowHowToUseModal={setShowHowToUseModal}
+              />
+            ) : (
+              <PythonAppExporter />
+            )}
+          </main>
 
         {/* Custom status logs popup banner toast */}
         {showStatusToast && (
@@ -740,6 +902,63 @@ export default function App() {
           </div>
         )}
 
+        {/* Keyboard Shortcuts Dialog Modal */}
+        {showShortcutsModal && (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 text-left animate-fade-in" id="modal-shortcuts">
+            <div className="bg-[#1e1e1e] border border-[#333] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs text-[#e0e0e0]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#333]">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Keyboard className="w-4 h-4 text-[#3584e4]" />
+                  Web App Keyboard Shortcuts
+                </h3>
+                <button 
+                  onClick={() => setShowShortcutsModal(false)}
+                  className="text-[#888] hover:text-white p-1 rounded-lg hover:bg-[#2d2d2d] transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 font-mono">
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Print Sheet</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">Ctrl + P</kbd>
+                </div>
+
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Export PDF Document</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">Ctrl + S</kbd>
+                </div>
+
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Paste Copied Image</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">Ctrl + V</kbd>
+                </div>
+
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Clear Selected Slot</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">Delete / Backspace</kbd>
+                </div>
+
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Deselect / Close Modal</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">Esc</kbd>
+                </div>
+
+                <div className="flex items-center justify-between p-2 bg-[#121212] rounded-lg border border-[#2a2a2a]">
+                  <span className="text-[#aaa]">Show Shortcuts Help</span>
+                  <kbd className="bg-[#2d2d2d] text-white px-2 py-0.5 rounded border border-[#444] text-[10px]">?</kbd>
+                </div>
+              </div>
+
+              <div className="pt-2 text-center text-[11px] text-[#888]">
+                Press <kbd className="text-white bg-[#2d2d2d] px-1 rounded">Esc</kbd> or click anywhere outside to close.
+              </div>
+            </div>
+          </div>
+        )}
+
+        </div>
       </div>
     </div>
   );

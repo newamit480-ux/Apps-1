@@ -1,0 +1,18 @@
+{
+  "short_name": "KB Photo Maker",
+  "name": "KB Photo Layout Maker - Passport & Photo Studio",
+  "description": "Arrange, crop, and print passport and photo sizes on A4 sheets offline.",
+  "start_url": "/",
+  "background_color": "#121212",
+  "theme_color": "#1e1e1e",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["photography", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
